@@ -252,7 +252,7 @@ select.btn{padding:6px 8px}
   function defaultParams(n){
     return { name:'Picture Control', comment:'Auto-converted from .cube',
       contrast:0, saturation:0, highlights:0, shadows:0, whiteLevel:0, blackLevel:0, clarity:0,
-      sharpening:3, midRangeSharpening:0,
+      sharpening:3, midRangeSharpening:0, satCurve:[0,.25,.5,.75,1], cf:false,
       toneCurve:Array.from({length:257},(_,i)=>Math.round(i/256*32767)),
       blender:bandHues(n).map(h=>({h,hue:0,chroma:0,brightness:0})) };
   }
@@ -268,26 +268,35 @@ select.btn{padding:6px 8px}
     const j=(i+1)%n, span=((B[j].h-B[i].h+360)%360)||360, t=((deg-B[i].h+360)%360)/span;
     return [i,j,1-t,t];
   }
-  function bandTable(p){
-    const B=p.blender, T={hue:new Float32Array(360),chroma:new Float32Array(360),bright:new Float32Array(360)};
+  function bandTable(p,bl){
+    const B=p.blender, S=[0]; for(let i=1;i<5;i++) S.push(Math.max(S[i-1],p.satCurve[i]));
+    const T={S,bl:bl!==false,F:new Float32Array(257),hue:new Float32Array(360),chroma:new Float32Array(360),bright:new Float32Array(360)};
+    for(let i=0;i<=256;i++) T.F[i]=adjL(p.toneCurve[i]/32767,p);
     for(let d=0;d<360;d++){
       const [i,j,wi,wj]=bracket(B,d);
       T.hue[d]=B[i].hue*wi+B[j].hue*wj; T.chroma[d]=B[i].chroma*wi+B[j].chroma*wj; T.bright[d]=B[i].brightness*wi+B[j].brightness*wj;
     }
     return T;
   }
-  function applyPx(r,g,b,p,T){
-    let [h,s,l]=rgbToHsl(r,g,b);
-    l=p.toneCurve[clamp(Math.round(l*256),0,256)]/32767;
+  const toneF=(T,x)=>{ const v=clamp(x,0,1)*256, i=Math.min(255,v|0); return T.F[i]+(T.F[i+1]-T.F[i])*(v-i); };
+  const toneInv=(T,y)=>{ let lo=0, hi=255; while(lo<hi){ const m=(lo+hi+1)>>1; if(T.F[m]<=y) lo=m; else hi=m-1; }
+    const dd=T.F[lo+1]-T.F[lo]; return clamp((lo+(dd>1e-9?clamp((y-T.F[lo])/dd,0,1):0))/256,0,1); };
+  // trả về [h,s,l] sau bước saturation + blender (trước tông nếu p.cf)
+  function stage(r,g,b,p,T){
+    let [h,s,l]=p.cf?rgbToHsl(r,g,b):rgbToHsl(toneF(T,r),toneF(T,g),toneF(T,b));
     if(p.saturation) s=clamp(s*(1+p.saturation/10),0,1);
-    l=adjL(l,p);
-    if(T && s>0.05 && l>0.02 && l<0.98){
+    { const v=s*4, i=Math.min(3,v|0); s=T.S[i]+(T.S[i+1]-T.S[i])*(v-i); }
+    if(T.bl && s>0.05 && l>0.02 && l<0.98){
       const d=Math.round(h*360)%360, wsat=Math.min(1,s/0.55);
       h=(((h*360+T.hue[d]*wsat*0.5)%360)+360)%360/360;
       s=clamp(s*(1+T.chroma[d]/100*wsat*0.6),0,1);
       l=clamp(l+T.bright[d]/100*0.18*wsat,0,1);
     }
-    return hslToRgb(h,s,l);
+    return [h,s,l];
+  }
+  function applyPx(r,g,b,p,T){
+    const q=stage(r,g,b,p,T), c=hslToRgb(q[0],q[1],q[2]);
+    return p.cf?[toneF(T,c[0]),toneF(T,c[1]),toneF(T,c[2])]:c;
   }
   function applyNP3(imgData,p){
     const src=imgData.data, out=new Uint8ClampedArray(src.length), T=bandTable(p);
@@ -319,48 +328,62 @@ select.btn{padding:6px 8px}
     for(let i=0;i<tot;i++){
       const ir=i%N, ig=((i/N)|0)%N, ib=(i/(N*N))|0, k=i*3;
       if(ir===ig && ig===ib) gray[ir]=luma(d[k],d[k+1],d[k+2]);
-      else{
-        const a=rgbToHsl(ir/s1,ig/s1,ib/s1), b=rgbToHsl(d[k],d[k+1],d[k+2]);
-        if(a[1]>.3 && a[2]>.1 && a[2]<.9){ sn+=b[1]-a[1]; sd+=a[1]; }
-      }
-      if(i%30000===0){ prog(i/tot*.5,'Lượt 1: đọc tuần tự màu xám và độ bão hòa'); await tick(); }
+      if(i%30000===0){ prog(i/tot*.2,'Lượt 1: đọc tuần tự các màu xám'); await tick(); }
     }
     const G=t=>{ const x=clamp(t,0,1)*s1, i=Math.min(N-2,Math.floor(x)); return gray[i]+(gray[i+1]-gray[i])*(x-i); };
     p.contrast=clamp(Math.round(((G(.75)-G(.25))/.5-1)*100),-100,100);
     p.clarity=clamp(Math.round(((G(.75)-G(.25))/.5-1)*50),-100,100);
     p.highlights=clamp(Math.round((G(.85)-.85)*200),-100,100);
     p.shadows=clamp(Math.round((G(.15)-.15)*200),-100,100);
-    if(sd>0) p.saturation=clamp(Math.round(sn/sd*100)/10,-3,9);
     // đường cong còn lại sao cho trục xám khớp tuyệt đối với LUT
     for(let i=0;i<=256;i++){
       const target=G(i/256); let lo=0, hi=1;
       for(let it=0;it<22;it++){ const m=(lo+hi)/2; if(adjL(m,p)<target) lo=m; else hi=m; }
       p.toneCurve[i]=Math.round((lo+hi)/2*32767);
     }
-    // Lượt 2: từng màu so với NP3 nền (chưa blender) -> sai lệch gom vào 2 dải kề
-    const Sxx=new Float64Array(n), Sh=new Float64Array(n), Sc=new Float64Array(n), Sb=new Float64Array(n);
-    for(let i=0;i<tot;i++){
-      const ir=i%N, ig=((i/N)|0)%N, ib=(i/(N*N))|0, k=i*3;
-      if(!(ir===ig && ig===ib)){
-        const r=ir/s1, g=ig/s1, b=ib/s1, a=rgbToHsl(r,g,b);
-        if(a[1]>=.08 && a[2]>=.05 && a[2]<=.95){
-          const bc=applyPx(r,g,b,p,null), bs=rgbToHsl(bc[0],bc[1],bc[2]), tg=rgbToHsl(d[k],d[k+1],d[k+2]);
-          if(bs[1]>=.05 && tg[1]>=.03){
-            const x=Math.min(1,bs[1]/.55), dh=clamp(dH(tg[0],bs[0]),-60,60), rr=clamp(tg[1]/bs[1]-1,-1,1), dl=tg[2]-bs[2];
-            const [bi,bj,wi,wj]=bracket(p.blender,Math.round(bs[0]*360)%360);
-            for(const [bb,w] of [[bi,wi],[bj,wj]]){ const wx=w*x; Sxx[bb]+=wx*x; Sh[bb]+=wx*dh; Sc[bb]+=wx*rr; Sb[bb]+=wx*dl; }
+    // Thử cả 2 thứ tự (tông trước màu / màu trước tông), giữ thứ tự khớp hơn
+    const samples=buildSamples(lut); let best=null, bestE=1e9;
+    for(let o=0;o<2;o++){
+      const q=JSON.parse(JSON.stringify(p)); q.cf=o===1;
+      const f0=.2+o*.4, T0=bandTable(Object.assign({},q,{saturation:0,satCurve:[0,.25,.5,.75,1]}),false);
+      const tgt=k=>{ const r=d[k],g=d[k+1],b=d[k+2]; return q.cf?rgbToHsl(toneInv(T0,r),toneInv(T0,g),toneInv(T0,b)):rgbToHsl(r,g,b); };
+      // Lượt 2: độ bão hòa chung
+      sn=0; sd=0;
+      for(let i=0;i<tot;i++){
+        const ir=i%N, ig=((i/N)|0)%N, ib=(i/(N*N))|0, k=i*3;
+        if(!(ir===ig && ig===ib)){
+          const a=stage(ir/s1,ig/s1,ib/s1,Object.assign({},q,{saturation:0}),T0), t=tgt(k);
+          if(a[1]>.3 && a[2]>.1 && a[2]<.9){ sn+=t[1]-a[1]; sd+=a[1]; }
+        }
+        if(i%30000===0){ prog(f0+i/tot*.1,'Lượt 2: đối chiếu độ bão hòa từng màu'); await tick(); }
+      }
+      if(sd>0) q.saturation=clamp(Math.round(sn/sd*100)/10,-3,9);
+      // Lượt 3: hue / chroma / brightness từng màu -> 2 dải kề
+      const T1=bandTable(q,false), Sxx=new Float64Array(n), Sh=new Float64Array(n), Sc=new Float64Array(n), Sb=new Float64Array(n);
+      for(let i=0;i<tot;i++){
+        const ir=i%N, ig=((i/N)|0)%N, ib=(i/(N*N))|0, k=i*3;
+        if(!(ir===ig && ig===ib)){
+          const r=ir/s1, g=ig/s1, b=ib/s1, a=rgbToHsl(r,g,b);
+          if(a[1]>=.08 && a[2]>=.05 && a[2]<=.95){
+            const bs=stage(r,g,b,q,T1), tg=tgt(k);
+            if(bs[1]>=.05 && tg[1]>=.03){
+              const x=Math.min(1,bs[1]/.55), dh=clamp(dH(tg[0],bs[0]),-60,60), rr=clamp(tg[1]/bs[1]-1,-1,1), dl=tg[2]-bs[2];
+              const [bi,bj,wi,wj]=bracket(q.blender,Math.round(bs[0]*360)%360);
+              for(const [bb,w] of [[bi,wi],[bj,wj]]){ const wx=w*x; Sxx[bb]+=wx*x; Sh[bb]+=wx*dh; Sc[bb]+=wx*rr; Sb[bb]+=wx*dl; }
+            }
           }
         }
+        if(i%30000===0){ prog(f0+.1+i/tot*.1,'Lượt 3: đối chiếu hue, chroma, brightness từng màu'); await tick(); }
       }
-      if(i%30000===0){ prog(.5+i/tot*.5,'Lượt 2: đối chiếu từng màu với NP3'); await tick(); }
+      for(let z=0;z<n;z++) if(Sxx[z]>1e-6){
+        const B=q.blender[z];
+        B.hue=clamp(Math.round(2*Sh[z]/Sxx[z]),-100,100);
+        B.chroma=clamp(Math.round(100/.6*Sc[z]/Sxx[z]),-100,100);
+        B.brightness=clamp(Math.round(100/.18*Sb[z]/Sxx[z]),-100,100);
+      }
+      const e=computeError(samples,q); if(e<bestE){ bestE=e; best=q; }
     }
-    for(let q=0;q<n;q++) if(Sxx[q]>1e-6){
-      const B=p.blender[q];
-      B.hue=clamp(Math.round(2*Sh[q]/Sxx[q]),-100,100);
-      B.chroma=clamp(Math.round(100/.6*Sc[q]/Sxx[q]),-100,100);
-      B.brightness=clamp(Math.round(100/.18*Sb[q]/Sxx[q]),-100,100);
-    }
-    return p;
+    return best;
   }
 
   function buildSamples(lut){
@@ -403,6 +426,7 @@ select.btn{padding:6px 8px}
   function allRefs(p){
     const refs=[{o:p,k:'saturation',min:-3,max:9,sc:.1}];
     for(const B of p.blender) for(const f of FIELDS) refs.push({o:B,k:f,min:-100,max:100,int:true});
+    for(let i=1;i<5;i++) refs.push({o:p.satCurve,k:i,min:0,max:1,sc:.005});
     return refs;
   }
 
@@ -520,7 +544,7 @@ select.btn{padding:6px 8px}
     drawToCanvas(els.cvNp3, applyNP3(originalImgData, params));
     showCanvas(els.cvNp3, els.phNp3);
     const q = qualityScore;
-    els.tagNp3.textContent = q!=null ? ('fit · lỗi '+q.toFixed(1)) : 'fit';
+    els.tagNp3.textContent = q!=null ? ('khớp '+(100-q).toFixed(1)+'%') : 'fit';
   }
 
   let np3Pending = false;
@@ -536,7 +560,7 @@ select.btn{padding:6px 8px}
   function updateQuality(extra){
     if(qualityScore == null) return;
     const q = qualityScore;
-    els.tagNp3.textContent = 'fit · lỗi '+q.toFixed(1);
+    els.tagNp3.textContent = 'khớp '+(100-q).toFixed(1)+'%';
     return q;
   }
 
@@ -700,20 +724,20 @@ select.btn{padding:6px 8px}
     const n=parseInt(bandSel.value,10), t0=performance.now();
     const prog=(f,t)=>setStatus('⏳ '+t+' · '+Math.round(f*100)+'%<div class="bar"><i style="width:'+(f*100)+'%"></i></div>','busy');
     try{
-      cubeParams=await fitLut(lut,n,(f,t)=>prog(f*.5,t));
+      cubeParams=await fitLut(lut,n,(f,t)=>prog(f*.4,t));
       cubeParams.name=sourceLabel.replace(/\.cube$/i,'')||'picture_control';
       params=JSON.parse(JSON.stringify(cubeParams));
       samplesCache=buildSamples(lut);
       const errSeq=computeError(samplesCache,params);
-      qualityScore=await descend(samplesCache,params,allRefs(params),[16,8,4,2,1],f=>prog(.5+f*.5,'Cân chỉnh NP3 trên lưới màu'));
+      qualityScore=await descend(samplesCache,params,allRefs(params),[16,8,4,2,1],f=>prog(.4+f*.6,'Cân chỉnh NP3 trên lưới màu'));
       const ms=Math.round(performance.now()-t0);
       els.srcName.textContent=sourceLabel+' · LUT '+lut.size+'³';
       els.srcInfo.classList.remove('hidden'); els.resetBtn.classList.remove('hidden'); els.editor.classList.remove('hidden');
       buildScalars(); buildBlenders(); drawPaletteCube(); drawPaletteNP3(); renderLUT(); renderNP3();
       const gain=errSeq-qualityScore, pct=errSeq>0?Math.round(gain/errSeq*100):0;
       setStatus('⚡ <b>Đã đọc tuần tự '+(lut.size**3).toLocaleString('vi-VN')+' màu</b> · LUT '+lut.size+'³ → NP3 · '+n+' dải màu · '+ms+'ms<br>'+
-        'Lỗi màu: <span class="score '+scoreClass(qualityScore)+'">'+qualityScore.toFixed(2)+'/100 · '+scoreLabel(qualityScore)+'</span>'+
-        (gain>0.05?' <span style="color:var(--mt)">(ngay sau khi đọc tuần tự '+errSeq.toFixed(2)+', cân chỉnh giảm '+pct+'%)</span>':'')+
+        'Độ khớp màu: <span class="score '+scoreClass(qualityScore)+'">'+(100-qualityScore).toFixed(1)+'% · '+scoreLabel(qualityScore)+'</span>'+(qualityScore<=5?'':' <span style="color:var(--warn)">chưa đạt 95%: LUT có hiệu ứng ngoài khả năng mô hình, hãy dùng 🖊 để cân thêm</span>')+(cubeParams.cf?' <span style="color:var(--mt)">· thứ tự: màu trước, tông sau</span>':'')+
+        (gain>0.05?' <span style="color:var(--mt)">(ngay sau khi đọc tuần tự '+(100-errSeq).toFixed(1)+'%, cân chỉnh thêm '+(errSeq-qualityScore).toFixed(1)+' điểm)</span>':'')+
         '<br><span style="color:var(--mt);font-size:12px">Dùng 🖊 để cân lại từng dải hoặc chấm vào màu bất kỳ.</span>','ok');
     }catch(e){ setStatus('❌ Lỗi: '+e.message,'err'); console.error(e); }
     finally{ converting=false; }
