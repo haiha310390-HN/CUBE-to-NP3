@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎨 Cube → NP3 · Split View</title>
+<style>
+:root{--bg:#0f1115;--panel:#1a1d24;--panel2:#14171d;--bd:#2a2f3a;--tx:#e6e8ec;--mt:#8b93a1;--ac:#4f9eff;--dn:#ff5470;--ok:#4dff9e;--warn:#ffb347}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px}
+.app{max-width:1280px;margin:0 auto;padding:24px 20px 60px}
+h1{margin:0 0 4px;font-size:22px}
+.sub{margin:0 0 16px;color:var(--mt);font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.panel h2{margin:0 0 12px;font-size:14px;color:#c7cdd8;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.panel h2 .legend{margin-left:auto;font-size:11px;font-weight:500;color:var(--mt);display:flex;gap:12px}
+.panel h2 .legend span{display:flex;align-items:center;gap:4px}
+.panel h2 .legend .dot{width:8px;height:8px;border-radius:50%}
+.panel h2 .legend .dot.cube{background:var(--warn)}
+.panel h2 .legend .dot.np3{background:var(--ac)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:#232833;color:var(--tx);cursor:pointer;font-size:13px;font-weight:500;transition:.15s;user-select:none}
+.btn:hover:not(:disabled){background:#2c323f}
+.btn.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+.btn.p:hover:not(:disabled){background:#3d8ae8}
+.btn.d{color:var(--dn)}
+.btn.big{padding:12px 26px;font-size:15px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.hidden{display:none!important}
+.status{padding:10px 13px;border-radius:8px;background:#1e2632;border-left:3px solid var(--ac);margin-bottom:12px;font-size:13px;line-height:1.6}
+.status.err{border-left-color:var(--dn);color:#ffb0b8}
+.status.ok{border-left-color:var(--ok)}
+.status.busy{border-left-color:var(--warn);color:#ffe0a8}
+.status .score{display:inline-block;padding:1px 8px;border-radius:4px;background:#0f1115;font-variant-numeric:tabular-nums;font-weight:600;margin-left:4px}
+.score.g{color:var(--ok)}.score.b{color:var(--ac)}.score.y{color:var(--warn)}.score.r{color:var(--dn)}
+.src{color:var(--mt);font-size:12.5px;margin-left:auto}
+.src b{color:var(--tx)}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+@media(max-width:760px){.pgrid{grid-template-columns:1fr}}
+.pitem{background:var(--panel2);border:1px solid var(--bd);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.plabel{padding:8px 12px;font-size:12.5px;font-weight:600;color:#c7cdd8;border-bottom:1px solid var(--bd);background:var(--panel);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.plabel .tag{font-size:11px;font-weight:500;color:var(--mt);padding:2px 6px;border-radius:4px;background:var(--bg);white-space:nowrap}
+.pwrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:180px;background:#0b0d11}
+.pwrap canvas{display:block;max-width:100%;height:auto}
+.pempty{padding:32px 16px;text-align:center;color:var(--mt);font-size:12.5px}
+.cmp-head{display:grid;grid-template-columns:90px 70px 1fr;gap:10px;padding:0 0 8px;margin-bottom:2px;border-bottom:1px solid var(--bd);font-size:11.5px;font-weight:600}
+.cmp-head .h-cube{color:var(--warn);text-align:right}
+.cmp-head .h-np3{color:var(--ac);padding-left:14px}
+.scalar-row{display:grid;grid-template-columns:90px 70px 1fr;gap:10px;align-items:center;padding:5px 0;border-bottom:1px dashed rgba(42,47,58,.5)}
+.scalar-row:last-child{border-bottom:none}
+.s-label{font-size:12.5px;color:var(--tx)}
+.s-cube{font-size:12.5px;color:var(--warn);text-align:right;font-variant-numeric:tabular-nums;padding:2px 6px;border-radius:4px;background:rgba(255,179,71,.06);border:1px solid rgba(255,179,71,.15)}
+.s-np3{display:flex;align-items:center;gap:8px;padding-left:14px}
+.s-np3 input[type=range]{flex:1}
+.s-np3 output{font-size:11.5px;min-width:46px;text-align:right;color:var(--ac);font-variant-numeric:tabular-nums;padding:1px 6px;border-radius:4px;background:rgba(79,158,255,.08);border:1px solid rgba(79,158,255,.2)}
+.bands-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(max-width:760px){.bands-grid{grid-template-columns:1fr}}
+.band-card{background:var(--panel2);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+.band-head{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(42,47,58,.5)}
+.sw{width:12px;height:12px;border-radius:50%;border:1px solid rgba(255,255,255,.25);flex-shrink:0}
+.band-card[data-c=red] .sw{background:#ff4d4d}
+.band-card[data-c=orange] .sw{background:#ff914d}
+.band-card[data-c=yellow] .sw{background:#ffe24d}
+.band-card[data-c=green] .sw{background:#4dff7a}
+.band-card[data-c=cyan] .sw{background:#4de6ff}
+.band-card[data-c=blue] .sw{background:#4d7aff}
+.band-card[data-c=purple] .sw{background:#a54dff}
+.band-card[data-c=magenta] .sw{background:#ff4dd6}
+.band-row{display:grid;grid-template-columns:52px 58px 1fr 44px;gap:8px;align-items:center;padding:2px 0;font-size:12px}
+.br-label{color:var(--mt)}
+.br-cube{color:var(--warn);text-align:right;font-variant-numeric:tabular-nums;padding:1px 4px;border-radius:3px;background:rgba(255,179,71,.06);font-size:11px}
+.br-np3{width:100%}
+.band-row output{font-size:11px;text-align:right;color:var(--ac);font-variant-numeric:tabular-nums;padding:1px 4px;border-radius:3px;background:rgba(79,158,255,.08)}
+input[type=range]{width:100%;height:5px;-webkit-appearance:none;appearance:none;background:#2a2f3a;border-radius:3px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--ac);border:2px solid var(--panel);cursor:grab;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+input[type=range]::-webkit-slider-thumb:active{cursor:grabbing}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--ac);border:2px solid var(--panel);cursor:grab}
+.center{text-align:center;padding:14px}
+.note{margin-top:18px;padding:11px 13px;border-radius:8px;background:var(--panel);color:var(--mt);font-size:12px;line-height:1.6}
+.note code{background:var(--bg);padding:1px 5px;border-radius:3px;font-family:ui-monospace,monospace;font-size:11.5px;color:#c7cdd8}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🎨 Cube → NP3 · Split View</h1>
+  <p class="sub">So sánh giá trị suy ra từ Cube (trái) và giá trị NP3 đang dùng (phải, editable)</p>
+
+  <section class="panel row">
+    <button class="btn" id="pickImgBtn">📷 Chọn ảnh</button>
+    <input type="file" id="fileImg" accept="image/*" hidden>
+    <button class="btn p" id="pickLutBtn">📂 Chọn LUT .cube</button>
+    <input type="file" id="fileLut" accept=".cube,.CUBE" hidden>
+    <button class="btn d hidden" id="resetBtn">↺ Reset & Auto</button>
+    <span class="src hidden" id="srcInfo"><b id="srcName"></b></span>
+  </section>
+
+  <div id="statusBox" class="status hidden"></div>
+
+  <div class="pgrid">
+    <div class="pitem">
+      <div class="plabel"><span>🖼 Ảnh gốc</span><span class="tag" id="tagOrig">—</span></div>
+      <div class="pwrap">
+        <canvas id="cvOrig" class="hidden"></canvas>
+        <div class="pempty" id="phOrig">Chưa có ảnh</div>
+      </div>
+    </div>
+    <div class="pitem">
+      <div class="plabel"><span>📐 Áp LUT .cube</span><span class="tag" id="tagLut">—</span></div>
+      <div class="pwrap">
+        <canvas id="cvLut" class="hidden"></canvas>
+        <div class="pempty" id="phLut">Chưa có LUT</div>
+      </div>
+    </div>
+    <div class="pitem">
+      <div class="plabel"><span>🎛 Áp NP3</span><span class="tag" id="tagNp3">—</span></div>
+      <div class="pwrap">
+        <canvas id="cvNp3" class="hidden"></canvas>
+        <div class="pempty" id="phNp3">Chưa có NP3</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor" class="hidden">
+    <section class="panel">
+      <h2>Tham số chung
+        <span class="legend">
+          <span><span class="dot cube"></span>Cube · đọc</span>
+          <span><span class="dot np3"></span>NP3 · kéo được</span>
+        </span>
+      </h2>
+      <div class="cmp-head">
+        <div></div>
+        <div class="h-cube">📐 Cube</div>
+        <div class="h-np3">🎛 NP3 (điều chỉnh)</div>
+      </div>
+      <div id="scalarRows"></div>
+    </section>
+
+    <section class="panel">
+      <h2>🎛 Color Blender — 8 dải màu
+        <span class="legend">
+          <span><span class="dot cube"></span>Cube · đọc</span>
+          <span><span class="dot np3"></span>NP3 · kéo được</span>
+        </span>
+      </h2>
+      <div class="bands-grid" id="bandsGrid"></div>
+    </section>
+
+    <section class="panel center">
+      <button class="btn p big" id="exportBtn">💾 Xuất .np3</button>
+    </section>
+  </div>
+
+  <div class="note">
+    <b>Cách đọc bảng:</b> cột <span style="color:var(--warn)">📐 Cube</span> là giá trị <i>suy ra trực tiếp</i> từ
+    LUT (heuristic 8 màu probe + trục xám) — cố định, không sửa được. Cột
+    <span style="color:var(--ac)">🎛 NP3</span> là giá trị <i>hiện tại</i> sau khi chạy coordinate descent
+    và sau mỗi lần bạn kéo thanh. Chênh lệch giữa 2 cột chính là phần tối ưu thêm để NP3 khớp LUT hơn.
+  </div>
+</div>
+
+<script>
+'use strict';
+(function(){
+  const $ = id => document.getElementById(id);
+  const clamp = (v,a,b) => v<a?a:v>b?b:v;
+
+  function rgbToHsl(r,g,b){
+    const M=Math.max(r,g,b), m=Math.min(r,g,b); let h=0,s=0; const l=(M+m)/2;
+    if(M!==m){ const d=M-m; s=l>.5?d/(2-M-m):d/(M+m);
+      switch(M){ case r: h=(g-b)/d+(g<b?6:0); break; case g: h=(b-r)/d+2; break; case b: h=(r-g)/d+4; break; }
+      h/=6;
+    }
+    return [h,s,l];
+  }
+  function hslToRgb(h,s,l){
+    if(s===0) return [l,l,l];
+    const q = l<0.5 ? l*(1+s) : l+s-l*s;
+    const p = 2*l-q;
+    const hue2rgb=(t)=>{ if(t<0)t+=1; if(t>1)t-=1;
+      if(t<1/6) return p+(q-p)*6*t;
+      if(t<1/2) return q;
+      if(t<2/3) return p+(q-p)*(2/3-t)*6;
+      return p; };
+    return [hue2rgb(h+1/3), hue2rgb(h), hue2rgb(h-1/3)];
+  }
+
+  function parseCube(text){
+    const lines = text.split(/\r?\n/);
+    let size=0, dMin=[0,0,0], dMax=[1,1,1]; const vals=[];
+    for(const raw of lines){
+      const line=raw.trim();
+      if(!line||line[0]==='#'||line.startsWith('TITLE')) continue;
+      if(line.startsWith('LUT_3D_SIZE')) size=parseInt(line.split(/\s+/)[1],10);
+      else if(line.startsWith('DOMAIN_MIN')){const p=line.split(/\s+/).slice(1).map(Number);dMin=[p[0],p[1],p[2]];}
+      else if(line.startsWith('DOMAIN_MAX')){const p=line.split(/\s+/).slice(1).map(Number);dMax=[p[0],p[1],p[2]];}
+      else if(/^[-\d.]/.test(line)){
+        const p=line.split(/\s+/).map(Number);
+        if(p.length>=3) vals.push(p[0],p[1],p[2]);
+      }
+    }
+    if(!size) throw new Error('Không tìm thấy LUT_3D_SIZE');
+    const need=size*size*size*3;
+    if(vals.length<need) throw new Error('LUT thiếu dữ liệu: cần '+need+', có '+vals.length);
+    return {size,domainMin:dMin,domainMax:dMax,data:new Float32Array(vals.slice(0,need))};
+  }
+  function sampleLUTNearest(lut,r,g,b){
+    const {size,data,domainMin:d0,domainMax:d1}=lut;
+    const nr=clamp((r-d0[0])/((d1[0]-d0[0])||1),0,1);
+    const ng=clamp((g-d0[1])/((d1[1]-d0[1])||1),0,1);
+    const nb=clamp((b-d0[2])/((d1[2]-d0[2])||1),0,1);
+    const ir=Math.round(nr*(size-1)), ig=Math.round(ng*(size-1)), ib=Math.round(nb*(size-1));
+    const i=((ib*size+ig)*size+ir)*3;
+    return [data[i],data[i+1],data[i+2]];
+  }
+
+  const BKEYS=['red','orange','yellow','green','cyan','blue','purple','magenta'];
+  const BLABEL={red:'Đỏ',orange:'Cam',yellow:'Vàng',green:'Lục',cyan:'Lam',blue:'Chàm',purple:'Tím',magenta:'Hồng'};
+  const PROBES={red:[1,0,0],orange:[1,.5,0],yellow:[1,1,0],green:[0,1,0],cyan:[0,1,1],blue:[0,0,1],purple:[.5,0,1],magenta:[1,0,1]};
+  const BAND_HUES={red:0,orange:30,yellow:60,green:120,cyan:180,blue:240,purple:270,magenta:300};
+
+  function defaultParams(){
+    const z=()=>({hue:0,chroma:0,brightness:0});
+    return { name:'Picture Control', comment:'Auto-converted from .cube',
+      contrast:0, saturation:0, highlights:0, shadows:0,
+      whiteLevel:0, blackLevel:0, clarity:0,
+      sharpening:3, midRangeSharpening:0,
+      toneCurve:Array.from({length:257},(_,i)=>Math.round(i/256*32767)),
+      colorBlender:{red:z(),orange:z(),yellow:z(),green:z(),cyan:z(),blue:z(),purple:z(),magenta:z()} };
+  }
+
+  function fitLutToNp3(lut){
+    const p=defaultParams();
+    for(let i=0;i<257;i++){
+      const t=i/256; const [r,g,b]=sampleLUTNearest(lut,t,t,t);
+      p.toneCurve[i]=Math.round(clamp(0.2126*r+0.7152*g+0.0722*b,0,1)*32767);
+    }
+    const tc = p.toneCurve.map(v => v/32767);
+    const i25 = Math.round(0.25*256), i75 = Math.round(0.75*256);
+    const i15 = Math.round(0.15*256), i85 = Math.round(0.85*256);
+    const slopeMid = (tc[i75] - tc[i25]) / 0.5;
+    p.contrast   = clamp(Math.round((slopeMid - 1) * 100), -100, 100);
+    p.clarity    = clamp(Math.round((slopeMid - 1) * 50), -100, 100);
+    p.highlights = clamp(Math.round((tc[i85] - 0.85) * 200), -100, 100);
+    p.shadows    = clamp(Math.round((tc[i15] - 0.15) * 200), -100, 100);
+
+    let totalRatio = 0, count = 0;
+    for(const k of BKEYS){
+      const [ir,ig,ib] = PROBES[k];
+      const [or,og,ob] = sampleLUTNearest(lut,ir,ig,ib);
+      const a = rgbToHsl(ir,ig,ib), b = rgbToHsl(or,og,ob);
+      if(a[1] > 0.3){ totalRatio += (b[1] - a[1]) / a[1]; count++; }
+    }
+    const avgRatio = count > 0 ? totalRatio / count : 0;
+    p.saturation = clamp(Math.round(avgRatio * 100) / 10, -3, 9);
+
+    for(const k of BKEYS){
+      const [ir,ig,ib]=PROBES[k];
+      const [or,og,ob]=sampleLUTNearest(lut,ir,ig,ib);
+      const a=rgbToHsl(ir,ig,ib), b=rgbToHsl(or,og,ob);
+      let dh=(b[0]-a[0])*360; if(dh>180)dh-=360; if(dh<-180)dh+=360;
+      p.colorBlender[k]={
+        hue:clamp(Math.round(dh*.8),-100,100),
+        chroma:clamp(Math.round((b[1]-a[1])*100*.8),-100,100),
+        brightness:clamp(Math.round((b[2]-a[2])*100*.8),-100,100)
+      };
+    }
+    return p;
+  }
+
+  function applyNP3Pixel(r, g, b, p, bands){
+    let [h, s, l] = rgbToHsl(r, g, b);
+    const tcIdx = clamp(Math.round(l*256), 0, 256);
+    l = p.toneCurve[tcIdx] / 32767;
+    if(p.saturation !== 0) s = clamp(s * (1 + p.saturation / 10), 0, 1);
+    if(p.contrast !== 0)   l = clamp((l-0.5) * (1 + p.contrast/100) + 0.5, 0, 1);
+    if(p.highlights !== 0) l = clamp(l + (p.highlights/100*0.25)*l, 0, 1);
+    if(p.shadows !== 0)    l = clamp(l + (p.shadows/100*0.25)*(1-l), 0, 1);
+    if(s > 0.05 && l > 0.02 && l < 0.98){
+      const hdeg = h*360;
+      let n1=null, n2=null, d1=1e9, d2=1e9;
+      for(const band of bands){
+        let d = Math.abs(hdeg - band.h); if(d>180) d=360-d;
+        if(d<d1){ d2=d1; n2=n1; d1=d; n1=band; }
+        else if(d<d2){ d2=d; n2=band; }
+      }
+      const w1=1/(d1+1e-3), w2=1/(d2+1e-3), sw=w1+w2;
+      const hueShift = (n1.vals.hue*w1 + (n2?n2.vals.hue*w2:0))/sw;
+      const chroma   = (n1.vals.chroma*w1 + (n2?n2.vals.chroma*w2:0))/sw;
+      const bright   = (n1.vals.brightness*w1 + (n2?n2.vals.brightness*w2:0))/sw;
+      const wsat = Math.min(1, s/0.55);
+      h = (((hdeg + hueShift*wsat*0.5) % 360) + 360) % 360 / 360;
+      s = clamp(s * (1 + chroma/100*wsat*0.6), 0, 1);
+      l = clamp(l + bright/100*0.18*wsat, 0, 1);
+    }
+    return hslToRgb(h, s, l);
+  }
+
+  function applyNP3(imgData, p){
+    const src = imgData.data;
+    const out = new Uint8ClampedArray(src.length);
+    const bands = BKEYS.map(k => ({ h: BAND_HUES[k], vals: p.colorBlender[k] }));
+    for(let i=0;i<src.length;i+=4){
+      const rgb = applyNP3Pixel(src[i]/255, src[i+1]/255, src[i+2]/255, p, bands);
+      out[i]=Math.round(rgb[0]*255); out[i+1]=Math.round(rgb[1]*255); out[i+2]=Math.round(rgb[2]*255); out[i+3]=src[i+3];
+    }
+    return new ImageData(out, imgData.width, imgData.height);
+  }
+
+  function buildSamples(lut){
+    const {size, data} = lut;
+    const stride = Math.max(1, Math.ceil(size / 6));
+    const samples = [];
+    for(let ib=0; ib<size; ib+=stride){
+      for(let ig=0; ig<size; ig+=stride){
+        for(let ir=0; ir<size; ir+=stride){
+          const idx = ((ib*size+ig)*size+ir)*3;
+          samples.push([ir/(size-1), ig/(size-1), ib/(size-1),
+            data[idx], data[idx+1], data[idx+2]]);
+        }
+      }
+    }
+    return samples;
+  }
+
+  function computeError(samples, p){
+    const bands = BKEYS.map(k => ({ h: BAND_HUES[k], vals: p.colorBlender[k] }));
+    let sum = 0;
+    for(const s of samples){
+      const rgb = applyNP3Pixel(s[0], s[1], s[2], p, bands);
+      const dr = rgb[0]-s[3], dg = rgb[1]-s[4], db = rgb[2]-s[5];
+      sum += dr*dr + dg*dg + db*db;
+    }
+    return Math.sqrt(sum / samples.length) * 100;
+  }
+
+  function optimizeParams(samples, p){
+    const steps = [20, 10, 5, 2];
+    const blenderFields = ['hue', 'chroma', 'brightness'];
+    const scalarFields = [
+      {key:'contrast',   min:-100, max:100, small:false},
+      {key:'saturation', min:-3,   max:9,   small:true},
+      {key:'highlights', min:-100, max:100, small:false},
+      {key:'shadows',    min:-100, max:100, small:false},
+      {key:'clarity',    min:-100, max:100, small:false},
+    ];
+
+    for(const step of steps){
+      let improved = false;
+
+      for(const sf of scalarFields){
+        const stepVal = sf.small ? step/20 : step;
+        const orig = p[sf.key];
+        let bestVal = orig;
+        let bestErr = computeError(samples, p);
+        for(const delta of [-stepVal, stepVal]){
+          const test = clamp(Math.round((orig + delta) * 10) / 10, sf.min, sf.max);
+          if(test === orig) continue;
+          p[sf.key] = test;
+          const e = computeError(samples, p);
+          if(e < bestErr - 1e-4){ bestErr = e; bestVal = test; improved = true; }
+        }
+        p[sf.key] = bestVal;
+      }
+
+      for(const k of BKEYS){
+        for(const f of blenderFields){
+          const orig = p.colorBlender[k][f];
+          let bestVal = orig;
+          let bestErr = computeError(samples, p);
+          for(const delta of [-step, step]){
+            const test = clamp(orig + delta, -100, 100);
+            if(test === orig) continue;
+            p.colorBlender[k][f] = test;
+            const e = computeError(samples, p);
+            if(e < bestErr - 1e-4){ bestErr = e; bestVal = test; improved = true; }
+          }
+          p.colorBlender[k][f] = bestVal;
+        }
+      }
+      if(!improved) break;
+    }
+  }
+
+  function scoreClass(v){
+    if(v < 5) return 'g';
+    if(v < 10) return 'b';
+    if(v < 20) return 'y';
+    return 'r';
+  }
+  function scoreLabel(v){
+    if(v < 5) return 'Xuất sắc';
+    if(v < 10) return 'Tốt';
+    if(v < 20) return 'Khá';
+    return 'Kém';
+  }
+
+  function applyLUT(imgData, lut){
+    const src = imgData.data;
+    const out = new Uint8ClampedArray(src.length);
+    const {size,data,domainMin:d0,domainMax:d1} = lut;
+    const s1 = size - 1;
+    const dx0 = (d1[0]-d0[0])||1, dx1 = (d1[1]-d0[1])||1, dx2 = (d1[2]-d0[2])||1;
+    const dR = 3, dG = size*3, dB = size*size*3;
+    for(let i=0;i<src.length;i+=4){
+      const r=src[i]/255, g=src[i+1]/255, b=src[i+2]/255;
+      const nr = clamp((r-d0[0])/dx0,0,1)*s1;
+      const ng = clamp((g-d0[1])/dx1,0,1)*s1;
+      const nb = clamp((b-d0[2])/dx2,0,1)*s1;
+      const ir = Math.min(size-2, Math.floor(nr));
+      const ig = Math.min(size-2, Math.floor(ng));
+      const ib = Math.min(size-2, Math.floor(nb));
+      const tr = nr-ir, tg = ng-ig, tb = nb-ib;
+      const base = ((ib*size+ig)*size+ir)*3;
+      for(let k=0;k<3;k++){
+        const i000=base+k, i100=i000+dR, i010=i000+dG, i110=i010+dR;
+        const i001=i000+dB, i101=i001+dR, i011=i001+dG, i111=i011+dR;
+        const c00=data[i000]*(1-tr)+data[i100]*tr;
+        const c10=data[i010]*(1-tr)+data[i110]*tr;
+        const c01=data[i001]*(1-tr)+data[i101]*tr;
+        const c11=data[i011]*(1-tr)+data[i111]*tr;
+        const c0=c00*(1-tg)+c10*tg, c1=c01*(1-tg)+c11*tg;
+        const v=c0*(1-tb)+c1*tb;
+        out[i+k]=Math.round(clamp(v,0,1)*255);
+      }
+      out[i+3]=src[i+3];
+    }
+    return new ImageData(out, imgData.width, imgData.height);
+  }
+
+  const MAX_DIM = 500;
+  let originalImgData = null, origW = 0, origH = 0;
+  function prepareImageData(img){
+    const scale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    const ctx = tmp.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    originalImgData = ctx.getImageData(0, 0, w, h);
+    origW = w; origH = h;
+  }
+
+  const els = {
+    pickImgBtn:$('pickImgBtn'), fileImg:$('fileImg'),
+    pickLutBtn:$('pickLutBtn'), fileLut:$('fileLut'),
+    resetBtn:$('resetBtn'), srcInfo:$('srcInfo'), srcName:$('srcName'),
+    statusBox:$('statusBox'),
+    cvOrig:$('cvOrig'), cvLut:$('cvLut'), cvNp3:$('cvNp3'),
+    phOrig:$('phOrig'), phLut:$('phLut'), phNp3:$('phNp3'),
+    tagOrig:$('tagOrig'), tagLut:$('tagLut'), tagNp3:$('tagNp3'),
+    editor:$('editor'), scalarRows:$('scalarRows'), bandsGrid:$('bandsGrid'),
+    exportBtn:$('exportBtn'),
+  };
+
+  let lutData = null;
+  let cubeParams = null;
+  let params = null;
+  let samplesCache = null;
+  let qualityScore = null;
+  let imageName = '';
+
+  function setStatus(html, kind){
+    els.statusBox.innerHTML = html;
+    els.statusBox.className = 'status' + (kind ? ' '+kind : '');
+    els.statusBox.classList.remove('hidden');
+  }
+  function showCanvas(c, ph){ c.classList.remove('hidden'); ph.classList.add('hidden'); }
+  function showPlaceholder(c, ph){ c.classList.add('hidden'); ph.classList.remove('hidden'); }
+  function drawToCanvas(canvas, imgData){
+    canvas.width = imgData.width; canvas.height = imgData.height;
+    canvas.getContext('2d').putImageData(imgData, 0, 0);
+  }
+
+  function renderOrig(){
+    if(!originalImgData){ showPlaceholder(els.cvOrig, els.phOrig); els.tagOrig.textContent='—'; return; }
+    drawToCanvas(els.cvOrig, originalImgData);
+    showCanvas(els.cvOrig, els.phOrig);
+    els.tagOrig.textContent = origW+'×'+origH;
+  }
+  function renderLUT(){
+    if(!originalImgData || !lutData){
+      showPlaceholder(els.cvLut, els.phLut);
+      els.tagLut.textContent = lutData ? 'Thiếu ảnh' : '—'; return;
+    }
+    drawToCanvas(els.cvLut, applyLUT(originalImgData, lutData));
+    showCanvas(els.cvLut, els.phLut);
+    els.tagLut.textContent = lutData.size+'³ · trilinear';
+  }
+  function renderNP3(){
+    if(!originalImgData || !params){
+      showPlaceholder(els.cvNp3, els.phNp3);
+      els.tagNp3.textContent = params ? 'Thiếu ảnh' : '—'; return;
+    }
+    drawToCanvas(els.cvNp3, applyNP3(originalImgData, params));
+    showCanvas(els.cvNp3, els.phNp3);
+    const q = qualityScore;
+    els.tagNp3.textContent = q!=null ? ('fit · lỗi '+q.toFixed(1)) : 'fit';
+  }
+
+  let np3Pending = false;
+  function scheduleNP3(){
+    if(np3Pending) return;
+    np3Pending = true;
+    requestAnimationFrame(()=>{
+      np3Pending = false;
+      if(params && originalImgData) renderNP3();
+    });
+  }
+
+  function updateQuality(extra){
+    if(qualityScore == null) return;
+    const q = qualityScore;
+    els.tagNp3.textContent = 'fit · lỗi '+q.toFixed(1);
+    return q;
+  }
+
+  const SCALARS = [
+    {k:'contrast',   l:'Contrast',   min:-100, max:100, step:1},
+    {k:'saturation', l:'Saturation', min:-3,   max:9,   step:0.1},
+    {k:'highlights', l:'Highlights', min:-100, max:100, step:1},
+    {k:'shadows',    l:'Shadows',    min:-100, max:100, step:1},
+    {k:'clarity',    l:'Clarity',    min:-100, max:100, step:1},
+  ];
+  const fmt = (v,s)=> s<1 ? v.toFixed(1) : String(Math.round(v));
+  const fmtSigned = v => (v>0?'+':'') + v;
+
+  function buildScalars(){
+    els.scalarRows.innerHTML = '';
+    for(const s of SCALARS){
+      const cubeVal = cubeParams[s.k];
+      const np3Val  = params[s.k];
+      const row = document.createElement('div');
+      row.className = 'scalar-row';
+      row.innerHTML =
+        '<div class="s-label">'+s.l+'</div>' +
+        '<div class="s-cube">'+fmt(cubeVal, s.step)+'</div>' +
+        '<div class="s-np3">' +
+          '<input type="range" min="'+s.min+'" max="'+s.max+'" step="'+s.step+'" value="'+np3Val+'">' +
+          '<output>'+fmt(np3Val, s.step)+'</output>' +
+        '</div>';
+      const inp = row.querySelector('input');
+      const out = row.querySelector('output');
+      inp.addEventListener('input', ()=>{
+        params[s.k] = parseFloat(inp.value);
+        out.textContent = fmt(params[s.k], s.step);
+        scheduleNP3();
+      });
+      inp.addEventListener('change', ()=>{
+        if(samplesCache){
+          qualityScore = computeError(samplesCache, params);
+          updateQuality('(sau khi bạn sửa)');
+          scheduleNP3();
+        }
+      });
+      els.scalarRows.appendChild(row);
+    }
+  }
+
+  function buildBlenders(){
+    els.bandsGrid.innerHTML = '';
+    for(const k of BKEYS){
+      const card = document.createElement('div');
+      card.className = 'band-card';
+      card.dataset.c = k;
+      card.innerHTML = '<div class="band-head"><span class="sw"></span><b>'+BLABEL[k]+'</b></div>';
+      for(const f of ['hue','chroma','brightness']){
+        const lbl = f==='hue'?'Hue':f==='chroma'?'Chroma':'Bright';
+        const cubeVal = cubeParams.colorBlender[k][f];
+        const np3Val  = params.colorBlender[k][f];
+        const row = document.createElement('div');
+        row.className = 'band-row';
+        row.innerHTML =
+          '<span class="br-label">'+lbl+'</span>' +
+          '<span class="br-cube">'+fmtSigned(cubeVal)+'</span>' +
+          '<input type="range" class="br-np3" min="-100" max="100" step="1" value="'+np3Val+'">' +
+          '<output>'+fmtSigned(np3Val)+'</output>';
+        const inp = row.querySelector('input');
+        const out = row.querySelector('output');
+        inp.addEventListener('input', ()=>{
+          const v = parseInt(inp.value, 10);
+          params.colorBlender[k][f] = v;
+          out.textContent = fmtSigned(v);
+          scheduleNP3();
+        });
+        inp.addEventListener('change', ()=>{
+          if(samplesCache){
+            qualityScore = computeError(samplesCache, params);
+            updateQuality('(sau khi bạn sửa)');
+            scheduleNP3();
+          }
+        });
+        card.appendChild(row);
+      }
+      els.bandsGrid.appendChild(card);
+    }
+  }
+
+  function autoConvert(lut, sourceLabel){
+    const t0 = performance.now();
+
+    cubeParams = fitLutToNp3(lut);
+    cubeParams.name = sourceLabel.replace(/\.cube$/i,'') || 'picture_control';
+
+    params = JSON.parse(JSON.stringify(cubeParams));
+
+    const samples = buildSamples(lut);
+    samplesCache = samples;
+    const errBefore = computeError(samples, params);
+
+    optimizeParams(samples, params);
+
+    const errAfter = computeError(samples, params);
+    qualityScore = errAfter;
+    const ms = Math.round(performance.now() - t0);
+
+    els.srcName.textContent = sourceLabel+' · LUT '+lut.size+'³';
+    els.srcInfo.classList.remove('hidden');
+    els.resetBtn.classList.remove('hidden');
+    els.editor.classList.remove('hidden');
+    buildScalars();
+    buildBlenders();
+    renderLUT();
+    renderNP3();
+
+    const gain = errBefore - errAfter;
+    const gainPct = errBefore > 0 ? Math.round(gain / errBefore * 100) : 0;
+    setStatus(
+      '⚡ <b>Tự động chuyển đổi xong</b> · LUT '+lut.size+'³ → NP3 · '+ms+'ms<br>' +
+      'Lỗi màu: <span class="score '+scoreClass(errAfter)+'">'+errAfter.toFixed(2)+'/100 · '+scoreLabel(errAfter)+'</span>' +
+      (gain > 0.05
+        ? ' <span style="color:var(--mt)">(trước tối ưu '+errBefore.toFixed(2)+' — giảm '+gainPct+'%)</span>'
+        : '') +
+      '<br><span style="color:var(--mt);font-size:12px">' +
+        'Cột <b style="color:var(--warn)">Cube</b> = suy ra từ LUT · cột <b style="color:var(--ac)">NP3</b> = sau tối ưu, kéo được.' +
+      '</span>',
+      'ok'
+    );
+  }
+
+  els.pickImgBtn.addEventListener('click', ()=> els.fileImg.click());
+  els.pickLutBtn.addEventListener('click', ()=> els.fileLut.click());
+
+  els.fileImg.addEventListener('change', async ev=>{
+    const f = ev.target.files && ev.target.files[0];
+    if(!f) return;
+    imageName = f.name;
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = ()=>{
+      try{
+        prepareImageData(img);
+        renderOrig();
+        if(lutData) renderLUT();
+        if(params)  renderNP3();
+        if(!lutData){
+          setStatus('✅ Đã nạp ảnh <b>'+f.name+'</b> ('+origW+'×'+origH+'). Chọn file <b>.cube</b>.', 'ok');
+        }
+      }catch(e){ setStatus('❌ Lỗi xử lý ảnh: '+e.message, 'err'); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = ()=>{ setStatus('❌ Không đọc được file ảnh', 'err'); URL.revokeObjectURL(url); };
+    img.src = url;
+    ev.target.value = '';
+  });
+
+  els.fileLut.addEventListener('change', async ev=>{
+    const f = ev.target.files && ev.target.files[0];
+    if(!f) return;
+    setStatus('⏳ Đang đọc LUT và tự động chuyển đổi…', 'busy');
+    await new Promise(r => setTimeout(r, 30));
+    try{
+      const text = await f.text();
+      const lut = parseCube(text);
+      lutData = lut;
+      autoConvert(lut, f.name);
+    }catch(e){
+      setStatus('❌ Lỗi: '+e.message, 'err');
+      console.error(e);
+    }
+    ev.target.value = '';
+  });
+
+  els.resetBtn.addEventListener('click', ()=>{
+    if(!lutData) return;
+    autoConvert(lutData, els.srcName.textContent.split(' · ')[0] || 'picture_control');
+  });
+
+  els.exportBtn.addEventListener('click', ()=>{
+    if(!params) return;
+    try{
+      const payload = Object.assign(
+        { format:'np3-params-v1', source: imageName || null, quality: qualityScore },
+        params
+      );
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (params.name || 'picture_control') + '.np3.json';
+      document.body.appendChild(a); a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 100);
+      setStatus('💾 Đã xuất <b>'+a.download+'</b>', 'ok');
+    }catch(e){ setStatus('❌ Lỗi xuất: '+e.message, 'err'); }
+  });
+
+  console.log('%c[APP] Cube→NP3 Split View đã khởi động','color:#4dff9e;font-weight:bold');
+})();
+</script>
+</body>
+</html>
